@@ -57,6 +57,19 @@ check('見本PDFの読み込み', /入れました/.test(pm), pm);
 step('待ち画面');
 // 6 待ち画面の部品がある
 check('待ち画面の部品あり', await p.evaluate(() => !!document.getElementById('uxWait')), null);
+step('散歩モード');
+// 7 散歩モード：音声が全部できたら端末内に保存され、散歩画面で音声1本のまま再生・次へができる
+await p.evaluate(() => { window.fetch = window.__simOff; document.getElementById('inTitle').value = 'ci-walk'; document.getElementById('inTa').value = 'I went to the park. It was sunny, and I saw many birds. Then I came home.'; return window.__makeAudio(); });
+const saved = await p.waitForFunction(() => !document.getElementById('walkToast').hidden && /保存しました/.test(document.getElementById('walkToast').textContent), null, { timeout: 60000 }).then(() => true, () => false);
+check('音声ができたら散歩リストに自動保存', saved, await p.textContent('#walkToast').catch(() => null));
+await p.goto(BASE + 'walk.html'); await p.waitForSelector('#main:not([hidden])', { timeout: 10000 }).catch(() => { });
+const w = () => p.evaluate(() => window.__walk && window.__walk());
+const w0 = await w();
+check('散歩画面に保存した英文が出る', w0 && w0.n === 3 && /ci-walk/.test(await p.textContent('#sel')), w0);
+await p.tap('#bg'); await p.waitForTimeout(1500); const w1 = await w();
+check('散歩画面：再生で鳴る（音声1本）', w1 && !w1.paused && w1.t > 0, w1);
+await p.tap('#bn'); await p.waitForTimeout(800); const w2 = await w();
+check('散歩画面：次へで次の文の位置へ', w2 && w2.i === 1 && w2.t > w1.t, w2);
 check('画面のエラーなし', errs.length === 0, errs);
 await b.close();
 console.log('合格 ' + ok.length + '件\n' + ok.map(x => '  ✓ ' + x).join('\n'));

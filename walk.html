@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>散歩で聞く</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f3f4f1;--fg:#1a1c1b;--sub:#5d6460;--card:#fff;--line:#dcdfd9;--accent:#1f6feb;--warm:#d9480f;--on:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111312;--fg:#eef0ed;--sub:#9ba39e;--card:#1b1e1c;--line:#2d322f;--accent:#6f9dff;--warm:#ff8a50;--on:#0d0f12;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111312;--fg:#eef0ed;--sub:#9ba39e;--card:#1b1e1c;--line:#2d322f;--accent:#6f9dff;--warm:#ff8a50;--on:#0d0f12;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px/1.6 -apple-system,system-ui,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--fg);padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+h1{font-size:18px;margin:14px 0 4px;display:flex;justify-content:space-between;align-items:center}h1 a{font-size:14px;font-weight:400;color:var(--accent)}
+#no{color:var(--sub);font-size:14px;margin:6px 0}
+#txt{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:8px 0 12px;font-size:19px;min-height:5em}
+.row{display:flex;gap:8px}button{flex:1;font-size:18px;padding:16px 4px;border:0;border-radius:12px;background:var(--warm);color:var(--on);font-weight:700}
+button.g{background:var(--card);color:var(--fg);border:1px solid var(--line)}
+#bg{background:var(--accent)}
+select{width:100%;font-size:16px;padding:10px;border-radius:10px;margin-top:12px;background:var(--card);color:var(--fg);border:1px solid var(--line)}
+.help{font-size:13px;color:var(--sub);margin:10px 0 0}
+#empty{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+#del{flex:none;font-size:13px;padding:8px 12px;margin-top:14px;background:transparent;color:var(--sub);border:1px solid var(--line)}
+#delAsk{font-size:14px;margin-top:8px}#delAsk button{font-size:14px;padding:8px}
+</style></head><body>
+<h1>🚶 散歩で聞く<a href="app.html">← 英文を作る</a></h1>
+<div id="empty" hidden>まだ保存された英文がありません。<br>「英文を作る」でPDFかテキストを読み込み、音声を全部作ると、ここに自動で入ります。</div>
+<div id="main" hidden>
+<div id="no"></div>
+<div id="txt"></div>
+<div class="row"><button class="g" id="bp">◀ 前へ</button><button id="br">もう一度</button><button class="g" id="bn">次へ ▶</button></div>
+<div class="row" style="margin-top:8px"><button id="bg">▶ 再生 / 停止</button></div>
+<select id="sel"></select>
+<p class="help">画面を消しても最後まで流れます。イヤホン：1回押し＝再生／停止、2回押し＝次の文、3回押し＝前の文。</p>
+<button id="del" type="button">この英文を散歩リストから消す</button>
+<div id="delAsk" hidden>「<span id="delName"></span>」を消します。元に戻せません。<div class="row" style="margin-top:6px"><button class="g" id="delNo">やめる</button><button id="delYes">消す</button></div></div>
+</div>
+<audio id="au" playsinline preload="auto"></audio>
+<script>
+/* ベータ版の散歩モード：実験版と同じ方式（英文全体を音声1本で流し、区切り＝文は時刻で移動）。音声は端末内（IndexedDB）から読む */
+var au=document.getElementById('au'),T={},i=0,tr=[],ITEMS=[],url=null;
+function $(x){return document.getElementById(x)}
+function db(){return new Promise(function(res,rej){var r=indexedDB.open('walk',1);r.onupgradeneeded=function(){r.result.createObjectStore('items',{keyPath:'id'})};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}
+function all(){return db().then(function(d){return new Promise(function(res,rej){var q=d.transaction('items').objectStore('items').getAll();q.onsuccess=function(){res(q.result)};q.onerror=function(){rej(q.error)}})})}
+function del(id){return db().then(function(d){return new Promise(function(res){var t=d.transaction('items','readwrite');t.objectStore('items').delete(id);t.oncomplete=res})})}
+function setMS(){if(!('mediaSession' in navigator))return;try{navigator.mediaSession.metadata=new MediaMetadata({title:'文 '+(i+1)+' / '+tr.length,artist:(tr[i]||{}).t?tr[i].t.slice(0,60):'',album:T.title||''})}catch(e){}}
+function show(){if(!tr.length)return;$('txt').textContent=tr[i].t;$('no').textContent='文 '+(i+1)+' / '+tr.length+'　'+(T.title||'');setMS()}
+function save(){try{localStorage.setItem('walkPos',JSON.stringify({id:T.id,i:i}))}catch(e){}}
+function play(){var p=au.play();p&&p.catch&&p.catch(function(){})}
+function at(t){var k=0;for(var n=0;n<tr.length;n++)if(tr[n].o<=t+0.05)k=n;return k}
+function go(n,doPlay){i=Math.max(0,Math.min(tr.length-1,n));
+  if(!au.src)au.src=url;var seek=function(){try{au.currentTime=tr[i].o}catch(e){}};if(au.readyState>=1)seek();else au.addEventListener('loadedmetadata',seek,{once:true});
+  show();if(doPlay!==false)play();save()}
+function toggle(){if(au.paused){if(!au.src)go(i);else play()}else au.pause()}
+$('bp').onclick=function(){go(i-1)};$('bn').onclick=function(){go(i+1)};$('br').onclick=function(){go(i)};$('bg').onclick=toggle;
+au.addEventListener('timeupdate',function(){var k=at(au.currentTime);if(k!==i){i=k;show();save()}});
+au.addEventListener('loadedmetadata',setMS);
+/* 画面オフ中のイヤホンは「再生位置を動かすだけ」（鳴っている最中に play() を重ねない：実験版で確認した方式） */
+function seekTo(n){i=Math.max(0,Math.min(tr.length-1,n));if(au.src){try{au.currentTime=tr[i].o}catch(e){}show();save();if(au.paused)play()}else go(i)}
+(function(){if(!('mediaSession' in navigator))return;var H={play:function(){if(au.paused){if(!au.src)go(i);else play()}},pause:function(){au.pause()},nexttrack:function(){seekTo(i+1)},previoustrack:function(){seekTo(i-1)},seekforward:null,seekbackward:null};Object.keys(H).forEach(function(k){try{navigator.mediaSession.setActionHandler(k,H[k])}catch(e){}})})();
+function load(id){var x=ITEMS.filter(function(y){return y.id===id})[0];if(!x)return;
+  au.pause();au.removeAttribute('src');au.load();if(url)URL.revokeObjectURL(url);
+  T=x;tr=x.tracks;url=URL.createObjectURL(x.audio);i=0;show()}
+function start(){return all().then(function(L){
+  ITEMS=L.sort(function(a,b){return b.created-a.created});$('sel').innerHTML='';
+  if(!ITEMS.length){$('empty').hidden=false;$('main').hidden=true;return}
+  $('empty').hidden=true;$('main').hidden=false;
+  ITEMS.forEach(function(x){var o=document.createElement('option');o.value=x.id;o.textContent=x.title+'（'+x.tracks.length+'文）';$('sel').appendChild(o)});
+  var st=null;try{st=JSON.parse(localStorage.getItem('walkPos')||'null')}catch(e){}
+  var id0=ITEMS[0].id;if(st&&ITEMS.some(function(x){return x.id===st.id}))id0=st.id;
+  $('sel').value=id0;load(id0);if(st&&st.id===id0&&st.i<tr.length){i=st.i;show()}
+}).catch(function(e){$('no').textContent='読み込めませんでした：'+e;$('main').hidden=false})}
+$('sel').onchange=function(){load(this.value);save()};
+$('del').onclick=function(){$('delName').textContent=T.title||'';$('delAsk').hidden=false};
+$('delNo').onclick=function(){$('delAsk').hidden=true};
+$('delYes').onclick=function(){$('delAsk').hidden=true;au.pause();del(T.id).then(start)};
+window.__walk=function(){return {id:T.id,i:i,n:tr.length,t:au.currentTime,paused:au.paused}}; /* 試験用 */
+start();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+</script></body></html>
