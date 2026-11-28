@@ -27,7 +27,7 @@ select{width:100%;font-size:16px;padding:10px;border-radius:10px;margin-top:12px
 <div id="no"></div>
 <div id="txt"></div>
 <div class="row"><button class="g" id="bp">◀ 前へ</button><button id="br">もう一度</button><button class="g" id="bn">次へ ▶</button></div>
-<div class="row" style="margin-top:8px"><button id="bg">▶ 再生 / 停止</button></div>
+<div class="row" style="margin-top:8px"><button id="bg">▶ 再生</button></div>
 <select id="sel"></select>
 <p class="help">画面を消しても最後まで流れます。イヤホン：1回押し＝再生／停止、2回押し＝次の文、3回押し＝前の文。</p>
 <button id="del" type="button">この英文を散歩リストから消す</button>
@@ -51,8 +51,9 @@ function go(n,doPlay){i=Math.max(0,Math.min(tr.length-1,n));
   show();if(doPlay!==false)play();save()}
 function toggle(){if(au.paused){if(!au.src)go(i);else play()}else au.pause()}
 $('bp').onclick=function(){go(i-1)};$('bn').onclick=function(){go(i+1)};$('br').onclick=function(){go(i)};$('bg').onclick=toggle;
-au.addEventListener('timeupdate',function(){var k=at(au.currentTime);if(k!==i){i=k;show();save()}});
+au.addEventListener('timeupdate',function(){if(au.seeking)return;var k=at(au.currentTime);if(k!==i){i=k;show();save()}});
 au.addEventListener('loadedmetadata',setMS);
+function lab(){$('bg').textContent=au.paused?'▶ 再生':'⏸ 停止'}['play','pause','ended'].forEach(function(e){au.addEventListener(e,lab)});
 /* 画面オフ中のイヤホンは「再生位置を動かすだけ」（鳴っている最中に play() を重ねない：実験版で確認した方式） */
 function seekTo(n){i=Math.max(0,Math.min(tr.length-1,n));if(au.src){try{au.currentTime=tr[i].o}catch(e){}show();save();if(au.paused)play()}else go(i)}
 (function(){if(!('mediaSession' in navigator))return;var H={play:function(){if(au.paused){if(!au.src)go(i);else play()}},pause:function(){au.pause()},nexttrack:function(){seekTo(i+1)},previoustrack:function(){seekTo(i-1)},seekforward:null,seekbackward:null};Object.keys(H).forEach(function(k){try{navigator.mediaSession.setActionHandler(k,H[k])}catch(e){}})})();
